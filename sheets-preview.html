@@ -34,4 +34,13 @@ async function initGoogle(){await Promise.all([loadScript("https://apis.google.c
 if(CFG.clientId&&CFG.apiKey&&CFG.projectNumber){$("connect").disabled=true;initGoogle().catch(()=>{$("detail").textContent="โหลด Google ไม่สำเร็จ";failed=true;status()})}
   setInterval(()=>{if(mode==="sheet"&&navigator.onLine)readSheet()},15000);
 
-</script></body></html>
+const setupPanel = document.createElement("section");
+  setupPanel.innerHTML = `<h2>ตั้งค่าทดสอบชั่วคราว</h2><p class="note">ค่าอยู่ในหน้านี้จนรีโหลด ไม่บันทึกลงคลังโค้ด ต้นแบบนี้อ่านอย่างเดียว แต่สิทธิ์ Google ที่ขออาจอนุญาตแก้ไขไฟล์ที่เลือก</p><p><label for="cfgClient">OAuth Client ID</label><br><input id="cfgClient" autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px"></p><p><label for="cfgKey">API key</label><br><input id="cfgKey" type="password" autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px"></p><p><label for="cfgProject">Project number</label><br><input id="cfgProject" inputmode="numeric" autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px"></p><button id="applyGoogle">เตรียมการเชื่อมต่อ</button><p id="gconfigMsg" class="note" role="status"></p>`;
+  $("view").before(setupPanel);
+  $("applyGoogle").onclick = () => {
+    const clientId=$("cfgClient").value.trim(), apiKey=$("cfgKey").value.trim(), projectNumber=$("cfgProject").value.trim();
+    if(!clientId || !apiKey || !/^\d+$/.test(projectNumber)){$("gconfigMsg").textContent="กรอก Client ID, API key และ Project number ให้ครบ";return}
+    Object.assign(CFG,{clientId,apiKey,projectNumber}); $("cfgKey").value=""; $("applyGoogle").disabled=true; $("gconfigMsg").textContent="กำลังโหลด Google";
+    initGoogle().then(()=>{$("gconfigMsg").textContent="พร้อมเลือกชีต ค่าจะหายเมื่อรีโหลด"}).catch(()=>{CFG.apiKey="";$("gconfigMsg").textContent="โหลดไม่สำเร็จ ให้รีโหลดหน้านี้เพื่อลองใหม่";failed=true;status()});
+  };
+  </script></body></html>
