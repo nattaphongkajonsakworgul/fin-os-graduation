@@ -1,0 +1,37 @@
+<!doctype html>
+  <html lang="th">
+  <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FIN-OS · ตรวจชีต (ต้นแบบ)</title>
+  <style>body{font:16px system-ui,sans-serif;background:#f2f6f5;color:#17352e;margin:0}main{max-width:900px;margin:auto;padding:24px}section{background:white;border:1px solid #cbded8;border-radius:16px;padding:20px;margin:16px 0}button{font:inherit;padding:12px 16px;border:0;border-radius:10px;background:#174f43;color:white;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}.status{font-weight:700}.red{color:#a42129}.yellow{color:#895600}.green{color:#176b45}.table{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #d8e5e0;padding:8px;text-align:left;white-space:nowrap}th{background:#e9f4ef}.note{color:#405c54;line-height:1.5}</style>
+</head>
+  <body><main>
+  <h1>ตรวจข้อมูล Google Sheets</h1>
+  <p class="note">ต้นแบบอ่านอย่างเดียวแยกจาก FIN-OS จริง ยังไม่เขียนหรือซิงก์ข้อมูลที่แก้ในเว็บ ข้อมูลตัวอย่างไม่ใช่ข้อมูลจริง</p>
+  <section><p id="status" class="status red" role="status">ยังไม่ได้เชื่อมต่อ</p><p id="detail" class="note">ยังไม่ได้ตั้งค่าการเชื่อมต่อ Google</p><button id="mock">ดูตัวอย่างจำลอง</button> <button id="connect" disabled>เลือกชีต</button> <button id="disconnect" disabled>ล้างเซสชัน</button><p class="note">การล้างเซสชันลบโทเค็นจากหน้านี้ ไม่ได้ยกเลิกสิทธิ์ Google ถาวร</p></section>
+  <div id="view"></div>
+  </main>
+  <script>
+  "use strict";
+const CFG = {clientId:"", apiKey:"", projectNumber:""};
+const ranges = ["'เงินเก็บและเป้าหมาย'!A1:B9", "'งบกระเป๋า'!A1:D12", "'รายการ'!A1:E100"];
+const names = ["เงินเก็บและเป้าหมาย", "งบกระเป๋า", "รายการ"];
+const $ = id => document.getElementById(id);
+let token = "", expiry = 0, sheetId = "", lastRead = 0, failed = false, busy = false, mode = "none";
+function status(){const s=$("status"); if(mode==="mock"){s.className="status yellow";s.textContent="ข้อมูลจำลอง · ไม่ได้เชื่อมต่อ";return} if(!sheetId||!token||failed||!navigator.onLine||Date.now()>=expiry){s.className="status red";s.textContent="ไม่ได้เชื่อมต่อ / อ่านไม่สำเร็จ";return} if(Date.now()-lastRead>=30000){s.className="status yellow";s.textContent="ยังไม่มีการอ่านสำเร็จใน 30 วินาที";return} s.className="status green";s.textContent="อ่านชีตสำเร็จ · อ่านอย่างเดียว";}
+function render(data){const root=$("view");root.replaceChildren();data.forEach((rows,i)=>{const sec=document.createElement("section"),h=document.createElement("h2"),wrap=document.createElement("div"),table=document.createElement("table");h.textContent=names[i];wrap.className="table";rows.forEach((row,j)=>{const tr=document.createElement("tr");row.forEach(value=>{const cell=document.createElement(j===0?"th":"td");cell.textContent=String(value??"");tr.append(cell)});table.append(tr)});wrap.append(table);sec.append(h,wrap);root.append(sec)})}
+$("mock").onclick=()=>{token="";sheetId="";lastRead=0;failed=false;mode="mock";$("disconnect").disabled=false;render([[["รายการ","ค่า"],["รายรับต่อเดือน","10,000"],["สินทรัพย์ทั้งหมด","25,000"]],[["กระเป๋า","งบ","ใช้จริง","คงเหลือ"],["Home Base","500","120","380"]],[["วันที่","ประเภท","กระเป๋า","รายละเอียด","จำนวน"],["01/12/2026","รายจ่าย","Home Base","ตัวอย่าง","120"]]]);$("detail").textContent="ตัวเลขนี้สร้างเพื่อทดสอบหน้าจอเท่านั้น";status()};
+$("disconnect").onclick=()=>{token="";sheetId="";expiry=0;lastRead=0;failed=false;mode="none";$("view").replaceChildren();$("detail").textContent="ล้างเซสชันจากหน้านี้แล้ว";$("disconnect").disabled=true;status()};
+$("connect").disabled=!(CFG.clientId&&CFG.apiKey&&CFG.projectNumber);
+window.addEventListener("offline",status);window.addEventListener("online",status);setInterval(status,1000);
+function loadScript(src){return new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=src;s.async=true;s.onload=resolve;s.onerror=()=>reject(new Error("script"));document.head.append(s)})}
+  async function readSheet(){if(busy||!sheetId||!token||Date.now()>=expiry)return;busy=true;const id=sheetId,t=token,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);try{const u=new URL("https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(id)+"/values:batchGet");ranges.forEach(r=>u.searchParams.append("ranges",r));u.searchParams.set("valueRenderOption","FORMATTED_VALUE");const res=await fetch(u,{headers:{Authorization:"Bearer "+t},signal:controller.signal,credentials:"omit"});if(!res.ok)throw new Error("http");const data=await res.json();if(id!==sheetId||t!==token||mode!=="sheet")return;render(ranges.map((_,i)=>data.valueRanges?.[i]?.values||[]));lastRead=Date.now();failed=false;$("detail").textContent="อ่านสำเร็จล่าสุด "+new Date(lastRead).toLocaleString("th-TH")+" · ไม่เขียนข้อมูล";}catch(e){if(id===sheetId&&t===token&&mode==="sheet"){failed=true;$("detail").textContent="อ่านไม่สำเร็จ ตรวจการเชื่อมต่อหรือเลือกชีตอีกครั้ง"}}finally{clearTimeout(timer);busy=false;status()}}
+    function openPicker(){const view=new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMimeTypes("application/vnd.google-apps.spreadsheet");const picker=new google.picker.PickerBuilder().setAppId(CFG.projectNumber).setDeveloperKey(CFG.apiKey).setOAuthToken(token).addView(view).setCallback(data=>{if(data.action===google.picker.Action.PICKED&&data.docs?.[0]?.id){sheetId=data.docs[0].id;mode="sheet";failed=false;lastRead=0;$("disconnect").disabled=false;status();readSheet()}else if(data.action===google.picker.Action.CANCEL){token="";mode="none";status()}}).build();picker.setVisible(true)}
+      let tokenClient;
+async function initGoogle(){await Promise.all([loadScript("https://apis.google.com/js/api.js"),loadScript("https://accounts.google.com/gsi/client")]);await new Promise(resolve=>gapi.load("picker",resolve));tokenClient=google.accounts.oauth2.initTokenClient({client_id:CFG.clientId,scope:"https://www.googleapis.com/auth/drive.file",callback:r=>{if(r.error||!r.access_token){failed=true;status();return}token=r.access_token;expiry=Date.now()+Math.max(0,Number(r.expires_in||0)-30)*1000;openPicker()},error_callback:()=>{failed=true;status()}});$("connect").disabled=false;$("detail").textContent="พร้อมเลือกชีตเพื่ออ่านอย่างเดียว"}
+                            $("connect").onclick=()=>{sheetId="";token="";lastRead=0;failed=false;mode="none";$("view").replaceChildren();status();tokenClient.requestAccessToken()};
+if(CFG.clientId&&CFG.apiKey&&CFG.projectNumber){$("connect").disabled=true;initGoogle().catch(()=>{$("detail").textContent="โหลด Google ไม่สำเร็จ";failed=true;status()})}
+  setInterval(()=>{if(mode==="sheet"&&navigator.onLine)readSheet()},15000);
+
+</script></body></html>
